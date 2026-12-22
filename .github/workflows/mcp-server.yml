@@ -1,6 +1,6 @@
 name: MCP Server
 
-# Not part of deploy.yml: the MCP server runs on a developer's machine and is
+# Not part of the API or web CI: the MCP server runs on a developer's machine and is
 # never deployed.
 on:
   pull_request:

@@ -37,7 +37,7 @@ See [`docs/domain-model.md`](docs/domain-model.md) for the full domain model and
 - **API** (`apps/api`) — Fastify, Drizzle ORM, PostgreSQL, Zod, TypeScript, Vitest
 - **Web** (`apps/web`) — React, Vite, React Router, TypeScript
 - **MCP server** (`packages/mcp-server`) — read-only [Model Context Protocol](https://modelcontextprotocol.io) server (stdio) that lets an AI client search items, check stock, list low stock and read stock movements through the API. See [`packages/mcp-server/README.md`](packages/mcp-server/README.md)
-- **Deployment** — Docker images published to GHCR, run with Docker Compose (PostgreSQL 16, API, migrations, nginx-served web app) behind Caddy on a single EC2 host
+- **Deployment** — Docker Compose (PostgreSQL 16, API, migrations, nginx-served web app) behind Caddy. The hosted deployment has been shut down; see [Deployment](#deployment)
 - npm workspaces monorepo: `apps/api`, `apps/web`, `packages/mcp-server`, `packages/shared` (placeholder, currently empty)
 - The API is a modular monolith: each domain (products, warehouses, inventory, purchase-orders, sales-orders, picking, cycle-counts) is a self-contained module with its own schema, repository, service, and routes
 
@@ -94,14 +94,9 @@ npm run lint -w apps/web
 
 ## Deployment
 
-A push to `main` runs `.github/workflows/deploy.yml`:
+The hosted deployment (a single AWS EC2 host, deployed from GitHub Actions) was shut down in December 2026. The instance was terminated and `.github/workflows/deploy.yml` was removed, so nothing deploys on push any more. CI still runs the API and web workflows (lint, tests, build, `openapi:check`) on every push and pull request.
 
-1. Runs the API and web workflows (lint, tests, build, `openapi:check`).
-2. Builds and pushes three images to GHCR, tagged with the commit SHA and `latest`: `warehouse-ops-api`, `warehouse-ops-migrate` and `warehouse-ops-web`.
-3. Over SSH, copies `compose.yaml` and the Caddyfile to the EC2 host, pulls the new images, starts the database, runs migrations, runs the demo seed (a no-op once the data exists), then brings the stack up.
-4. Polls `https://<host>/health` until it answers.
-
-`compose.yaml` needs `POSTGRES_PASSWORD` in a `.env` next to it on the host. Caddy terminates TLS and proxies to the `web` container, whose nginx serves the static app and forwards `/api` and `/health` to the API. The MCP server is not deployed; it runs locally next to an AI client.
+`compose.yaml` still describes the full stack (PostgreSQL 16, API, migrations, nginx-served web app behind Caddy) and needs `POSTGRES_PASSWORD` in a `.env` next to it. The images are built from the Dockerfiles in `apps/`. The MCP server is not deployed; it runs locally next to an AI client.
 
 ## API contract
 
@@ -115,7 +110,7 @@ npm run openapi:check -w apps/api      # fail if the committed file is out of da
 ```
 
 **How it is checked.**
-- CI runs `openapi:check` (in `api.yml`, so it also gates a deploy). Change an endpoint and forget to regenerate, and CI fails.
+- CI runs `openapi:check` (in `api.yml`). Change an endpoint and forget to regenerate, and CI fails.
 - Contract tests (`apps/api/src/contract/`) send real requests through the app, against the test database, and validate every response (status code, content type, body) against `openapi.json`. A response that gains, loses or retypes a field fails the test. Each suite also fails if an endpoint in its group has no checked response, so a new endpoint cannot ship without one. Run them with `npm run test:integration -w apps/api`.
 
 **How new endpoints are designed (contract first).**
@@ -133,7 +128,7 @@ A flag lets a feature ship in the code but stay switched off until it has been p
 
 - **Defined in** `apps/api/src/config/flags.ts`: a fixed list of names. Today there is one, `movementsCsvExport` (CSV export of an item's stock movements).
 - **Read from** the `FEATURE_FLAGS` environment variable, a comma-separated list of the flags to turn on. Anything not listed is off, and unknown names are ignored with a warning.
-- **Default is off, everywhere.** `compose.yaml` and the deploy workflow do not set `FEATURE_FLAGS`, so production has every flag off. Turning one on in a deployed environment is a deliberate, separate change.
+- **Default is off, everywhere.** `compose.yaml` does not set `FEATURE_FLAGS`, so a deployed stack has every flag off. Turning one on in a deployed environment is a deliberate, separate change.
 - **Turn one on locally:**
   ```bash
   FEATURE_FLAGS=movementsCsvExport npm run dev:api
